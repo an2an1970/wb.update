@@ -85,6 +85,19 @@ def preflight():
         raise RuntimeError("Refusing bootstrap over nonempty deployment; use update mode")
 
 def ensure_packages():
+    # Fresh SD images can boot with a stale clock; apt must not run before NTP.
+    import time
+    command("timedatectl", "set-ntp", "true")
+    command("systemctl", "start", "systemd-timesyncd.service")
+    deadline = time.monotonic() + 180
+    while True:
+        result = subprocess.run(["timedatectl", "show", "--property=NTPSynchronized", "--value"],
+                                capture_output=True, text=True, check=True)
+        if result.stdout.strip() == "yes":
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Clock synchronization timed out; refusing apt with an unverified clock")
+        time.sleep(2)
     command("apt-get", "update")
     command("apt-get", "install", "-y", "openjdk-17-jre-headless", "chromium-browser",
             "lightdm", "openbox", "x11-xserver-utils", "curl", "network-manager", "policykit-1", "python3-dbus",
