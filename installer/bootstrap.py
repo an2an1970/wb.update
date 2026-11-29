@@ -36,8 +36,11 @@ User=wbui
 Group=wbui
 Environment=DISPLAY=:0
 Environment=XAUTHORITY=/home/wbui/.Xauthority
+ExecStartPre=/usr/bin/xset -dpms
+ExecStartPre=/usr/bin/xset s off
+ExecStartPre=/usr/bin/xset s noblank
 ExecStartPre=/bin/sh -c 'until /usr/bin/curl -fsS http://127.0.0.1:7777/favicon.ico >/dev/null; do sleep 1; done'
-ExecStart=/usr/bin/chromium-browser --kiosk --incognito --noerrdialogs --disable-infobars --disable-session-crashed-bubble http://127.0.0.1:7777/
+ExecStart=/usr/bin/chromium-browser --kiosk --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir=/home/wbui/.config/wb-screen-chromium --disable-gpu --noerrdialogs --disable-session-crashed-bubble --disable-infobars --check-for-update-interval=31536000 --disable-screensaver --disable-pinch --overscroll-history-navigation=0 http://127.0.0.1:7777/
 Restart=always
 RestartSec=2
 
@@ -84,7 +87,7 @@ def preflight():
 def ensure_packages():
     command("apt-get", "update")
     command("apt-get", "install", "-y", "openjdk-17-jre-headless", "chromium-browser",
-            "lightdm", "openbox", "curl", "network-manager", "policykit-1", "python3-dbus",
+            "lightdm", "openbox", "x11-xserver-utils", "curl", "network-manager", "policykit-1", "python3-dbus",
             "sudo", "python3-serial", "python3-pip", "device-tree-compiler")
     if not shutil.which("pinctrl"):
         command("apt-get", "install", "-y", "raspi-utils")
@@ -155,6 +158,10 @@ def provision():
     if missing:
         raise RuntimeError("Missing required WB settings: " + ", ".join(missing) +
                            "; supply /boot/firmware/wb-install/application-local.properties")
+    required_profiles = {"console", "hybrid", "uart", "pi", "rpc", "bluetooth", "pi4j-hw-control"}
+    profiles = {p.strip() for p in settings.get("spring.profiles.active", "").split(",")}
+    if not required_profiles.issubset(profiles) or profiles.intersection({"cmd", "esp32sim"}):
+        raise RuntimeError("Invalid WB appliance Spring profiles: expected console,hybrid,uart,pi,rpc,bluetooth,pi4j-hw-control")
     # Fixed appliance hostname for this deployment.
     command("hostnamectl", "set-hostname", "wb22")
     hosts = Path("/etc/hosts")
