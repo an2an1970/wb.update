@@ -119,17 +119,16 @@ def update_properties(path=CONFIG):
                 lines[-1] += "\n"
             lines.append(key + "=" + value + "\n")
     updated = "".join(lines)
+    gid = pwd.getpwnam("wbui").pw_gid
     if updated == original:
+        os.chown(path, 0, gid)
+        path.chmod(0o640)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".wb-network-config-", dir=path.parent)
     try:
-        if path.exists():
-            st = path.stat()
-            os.fchmod(fd, st.st_mode & 0o777)
-            os.fchown(fd, st.st_uid, st.st_gid)
-        else:
-            os.fchmod(fd, 0o640)
+        os.fchown(fd, 0, gid)
+        os.fchmod(fd, 0o640)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(updated)
             out.flush()
@@ -157,6 +156,7 @@ def install(helper):
     subprocess.run(["systemctl", "enable", "wb-network-recovery-boot.service"], check=True)
 
 def verify_permissions():
+    subprocess.run(["sudo", "-n", "-u", "wbui", "test", "-r", str(CONFIG)], check=True)
     result = subprocess.run(["sudo", "-n", "-u", "wbui", "nmcli", "general", "permissions"],
                             capture_output=True, text=True, check=True)
     permissions = {}
