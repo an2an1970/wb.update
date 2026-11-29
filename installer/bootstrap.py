@@ -125,12 +125,14 @@ def provision():
     try:
         pwd.getpwnam("wbui")
     except KeyError:
-        groups = [g for g in ("audio", "video", "input", "render", "dialout") if subprocess.run(
+        groups = [g for g in ("audio", "video", "input", "render", "dialout", "gpio") if subprocess.run(
             ["getent", "group", g], stdout=subprocess.DEVNULL).returncode == 0]
         args = ["useradd", "--system", "--create-home", "--home-dir", "/home/wbui", "--gid", "wbui", "--shell", "/bin/bash"]
         if groups:
             args += ["--groups", ",".join(groups)]
         command(*(args + ["wbui"]))
+    # GPIO access is required for pinctrl, including on repeated provisioning.
+    command("usermod", "-aG", "gpio", "wbui")
     ROOT.mkdir(parents=True, exist_ok=True)
     user = pwd.getpwnam("wbui")
     logs = Path("/var/log/wb.srv")
