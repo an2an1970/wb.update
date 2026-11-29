@@ -35,10 +35,18 @@ timedatectl set-timezone Asia/Jerusalem
 if [[ -f /etc/default/keyboard ]]; then
   sed -i -E 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/; s/^XKBVARIANT=.*/XKBVARIANT=""/' /etc/default/keyboard
 fi
+# Use an installed locale; locale setup must not block appliance installation.
 if [[ -f /etc/locale.gen ]]; then
-  sed -i -E 's/^# ?(en_US.UTF-8 UTF-8)/\\1/' /etc/locale.gen
-  locale-gen en_US.UTF-8
-  update-locale LANG=en_US.UTF-8
+  sed -i -E 's/^[[:space:]]*#[[:space:]]*(en_US[.]UTF-8[[:space:]]+UTF-8).*/\1/' /etc/locale.gen
+  if ! grep -Eq '^en_US[.]UTF-8[[:space:]]+UTF-8' /etc/locale.gen; then
+    printf '%s\n' 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+  fi
+  locale-gen
+  if locale -a | grep -qi '^en_US[.]utf8$'; then
+    update-locale LANG=en_US.UTF-8
+  else
+    echo "WARNING: en_US.UTF-8 unavailable; retaining system locale"
+  fi
 fi
 python3 "$PKG" verify
 python3 "$PKG" install --allow-unsigned
