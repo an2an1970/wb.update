@@ -6,6 +6,11 @@ BOOT=/boot/firmware
 CMD="$BOOT/cmdline.txt"
 PKG="$BOOT/wb-install/package.wbpkg"
 UART="$BOOT/wb-install/setup-qr-uart.sh"
+# The generated kernel-command-line.target does not pull in normal OS services.
+# Start the non-graphical OS target so userconf, networking and SSH can run.
+systemctl start multi-user.target
+systemctl start NetworkManager.service
+nm-online -q -t 120
 # Restore SSH access before any other installation step, even if the package is missing.
 KEYS="$BOOT/wb-install/authorized_keys"
 if [[ -s "$KEYS" ]]; then
