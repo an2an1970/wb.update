@@ -211,4 +211,4 @@ def provision():
         command("raspi-config", "nonint", "do_serial_hw", "0")
     command("systemctl", "set-default", "graphical.target")
     command("systemctl", "daemon-reload")
-    command("systemctl", "enable", "wb-srv.service", "wb-ui.service")
+    # Application services are enabled only after successful payload installation.
