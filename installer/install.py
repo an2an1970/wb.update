@@ -262,10 +262,9 @@ def install(args):
             dropin_dir.mkdir(parents=True, exist_ok=True)
             # systemd requires clearing the original ExecStart before replacing it.
             override_text = expected_override
+            run("systemctl", "stop", "wb-srv.service")
             install_network(recovery_helper)
             verify_permissions()
-            if not fresh:
-                run("systemctl", "stop", "wb-srv.service")
             flash_firmware(args.package, stage, root)
             configure_qr_uart()
             configure_experiment_storage(root)
@@ -307,7 +306,7 @@ def install(args):
             # Do not synchronously start wb-ui from the resume oneshot:
             # graphical.target waits for multi-user.target, which waits for
             # this oneshot. Waiting for the kiosk here deadlocks the boot.
-            run("systemctl", "enable", "wb-ui.service")
+            run("systemctl", "enable", "wb-srv.service", "wb-ui.service")
             screen_error = None
             try:
                 screen_ok = enable_screen(Path(__file__).resolve().with_name("enable-wb-screen.sh"), args.screen_idle_confirmed)
@@ -354,8 +353,12 @@ def install(args):
             if override_installed or debug_removed:
                 try: run("systemctl", "daemon-reload")
                 except Exception: pass
-            try: run("systemctl", "start", "wb-srv.service")
-            except Exception: pass
+            if fresh:
+                try: run("systemctl", "disable", "wb-srv.service", "wb-ui.service")
+                except Exception: pass
+            else:
+                try: run("systemctl", "start", "wb-srv.service")
+                except Exception: pass
             # Never wait for the kiosk from the bootstrap resume job.
             raise
 
