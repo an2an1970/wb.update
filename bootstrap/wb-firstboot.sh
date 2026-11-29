@@ -6,6 +6,18 @@ BOOT=/boot/firmware
 CMD="$BOOT/cmdline.txt"
 PKG="$BOOT/wb-install/package.wbpkg"
 UART="$BOOT/wb-install/setup-qr-uart.sh"
+# Restore SSH access before any other installation step, even if the package is missing.
+KEYS="$BOOT/wb-install/authorized_keys"
+if [[ -s "$KEYS" ]]; then
+  id wb >/dev/null 2>&1 || { echo "wb user missing"; exit 1; }
+  install -d -m 0700 -o wb -g wb /home/wb/.ssh
+  install -m 0600 -o wb -g wb "$KEYS" /home/wb/.ssh/authorized_keys
+  systemctl enable --now ssh.service
+  echo "WB SSH authorized_keys installed"
+else
+  echo "ERROR: WB SSH public keys missing: $KEYS"
+  exit 1
+fi
 [[ -f "$PKG" && -f "$UART" ]] || { echo "Missing WB package or UART setup"; exit 1; }
 # Configure appliance locale and keyboard without interactive Raspberry Pi wizard.
 hostnamectl set-hostname wb22
@@ -17,14 +29,6 @@ if [[ -f /etc/locale.gen ]]; then
   sed -i -E 's/^# ?(en_US.UTF-8 UTF-8)/\\1/' /etc/locale.gen
   locale-gen en_US.UTF-8
   update-locale LANG=en_US.UTF-8
-fi
-# Install SD-provided SSH public keys for the wb login user.
-KEYS="$BOOT/wb-install/authorized_keys"
-if [[ -s "$KEYS" ]]; then
-  id wb >/dev/null 2>&1 || { echo "wb user not created by Raspberry Pi OS firstboot"; exit 1; }
-  install -d -m 0700 -o wb -g wb /home/wb/.ssh
-  install -m 0600 -o wb -g wb "$KEYS" /home/wb/.ssh/authorized_keys
-  systemctl enable --now ssh.service
 fi
 python3 "$PKG" verify
 python3 "$PKG" install --allow-unsigned
