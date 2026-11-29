@@ -50,11 +50,15 @@ shutdown -c || true
 bash "$UART"
 python3 - "$CMD" <<'PY'
 from pathlib import Path
+import re
 import sys
 p=Path(sys.argv[1])
 s=p.read_text()
-tokens=[t for t in s.split() if not (t.startswith("systemd.run=") or t.startswith("systemd.run_success_action=") or t.startswith("systemd.run_failure_action=") or t == "systemd.unit=kernel-command-line.target")]
-p.write_text(" ".join(tokens)+"\n")
+# Remove the complete quoted runner argument, including its script path.
+s=re.sub(r'(?:^|\s)systemd\.run=(?:"[^"]*"|\S+)', "", s)
+s=re.sub(r"(?:^|\s)systemd\.run_(?:success|failure)_action=\S+", "", s)
+s=re.sub(r"(?:^|\s)systemd\.unit=kernel-command-line\.target(?=\s|$)", "", s)
+p.write_text(s.strip()+"\n")
 PY
 echo "WB firstboot complete: $(date -Is)"
 shutdown -r +1 "WB bootstrap continuation"
