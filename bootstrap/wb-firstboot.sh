@@ -53,7 +53,7 @@ from pathlib import Path
 import sys
 p=Path(sys.argv[1])
 s=p.read_text()
-tokens=[t for t in s.split() if not (t.startswith("systemd.run=") or t.startswith("systemd.run_success_action=") or t.startswith("systemd.run_failure_action="))]
+tokens=[t for t in s.split() if not (t.startswith("systemd.run=") or t.startswith("systemd.run_success_action=") or t.startswith("systemd.run_failure_action=") or t == "systemd.unit=kernel-command-line.target")]
 p.write_text(" ".join(tokens)+"\n")
 PY
 echo "WB firstboot complete: $(date -Is)"
