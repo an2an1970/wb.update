@@ -21,7 +21,17 @@ fi
 [[ -f "$PKG" && -f "$UART" ]] || { echo "Missing WB package or UART setup"; exit 1; }
 # Configure appliance locale and keyboard without interactive Raspberry Pi wizard.
 hostnamectl set-hostname wb22
-timedatectl set-timezone Europe/Jerusalem
+if grep -Eq '^127[.]0[.]1[.]1[[:space:]]' /etc/hosts; then
+  sed -i -E 's/^127[.]0[.]1[.]1[[:space:]].*/127.0.1.1 wb22/' /etc/hosts
+else
+  printf '\n127.0.1.1 wb22\n' >> /etc/hosts
+fi
+# Missing timezone data must not abort WB installation.
+if [[ ! -e /usr/share/zoneinfo/Asia/Jerusalem ]]; then
+  DEBIAN_FRONTEND=noninteractive apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata
+fi
+timedatectl set-timezone Asia/Jerusalem
 if [[ -f /etc/default/keyboard ]]; then
   sed -i -E 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/; s/^XKBVARIANT=.*/XKBVARIANT=""/' /etc/default/keyboard
 fi
