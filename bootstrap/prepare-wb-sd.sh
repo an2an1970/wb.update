@@ -11,9 +11,7 @@ REPO="https://raw.githubusercontent.com/an2an1970/wb.update/v$VERSION"
 PACKAGE="${WB_PACKAGE:-$PWD/wb-$VERSION.wbpkg}"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 for cmd in cygpath xz curl openssl; do command -v "$cmd" >/dev/null || fail "$cmd missing"; done
-for f in settings.json script.js application-local.properties authorized_keys; do
-    [[ -s "$SITE/$f" ]] || fail "Missing device configuration: $SITE/$f"
-done
+[[ -s "$SITE/application-local.properties" ]] || fail "Missing $SITE/application-local.properties"
 for key in rest.server rest.user rest.passwd; do
     grep -Eq "^[[:space:]]*${key//./\.}=[^[:space:]]+" "$SITE/application-local.properties" || fail "Missing $key"
 done
@@ -24,7 +22,7 @@ if [[ ! -s "$PACKAGE" ]]; then
 fi
 download_dir=$(mktemp -d)
 trap 'rm -rf "$download_dir"' EXIT
-for file in bootstrap/wb-firstboot.sh installer/setup-qr-uart.sh bootstrap/reference/wb-working-config.txt bootstrap/prepare-cmdline.ps1; do
+for file in bootstrap/wb-firstboot.sh installer/setup-qr-uart.sh bootstrap/reference/wb-working-config.txt bootstrap/prepare-cmdline.ps1 bootstrap/reference/settings.json bootstrap/reference/script.js bootstrap/reference/authorized_keys; do
     curl --fail --location --retry 3 "$REPO/$file" -o "$download_dir/${file##*/}" || fail "Download failed: $file"
 done
 bash -n "$download_dir/wb-firstboot.sh" || fail 'Invalid firstboot script'
@@ -119,9 +117,10 @@ copy_checked() {
     cp -- "$1" "$2" || fail "Write failed: $2"
     cmp -s -- "$1" "$2" || fail "Read-back mismatch: $2"
 }
-for f in settings.json script.js application-local.properties authorized_keys; do
-    copy_checked "$SITE/$f" "$BOOT/wb-install/$f"
+for f in settings.json script.js authorized_keys; do
+    copy_checked "$download_dir/$f" "$BOOT/wb-install/$f"
 done
+copy_checked "$SITE/application-local.properties" "$BOOT/wb-install/application-local.properties"
 if [[ ! -f "$BOOT/userconf.txt" ]]; then
     read -r -s -p 'Choose password for Pi login user wb: ' WB_PASSWORD; echo
     [[ -n "$WB_PASSWORD" ]] || fail 'Empty password'
