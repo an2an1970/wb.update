@@ -1,0 +1,136 @@
+{
+  "experiment" : {
+    "duration" : 900,
+    "samplerate" : 1
+  },
+  "measure" : {
+    "duration" : 900,
+    "samplerate" : 1
+  },
+  "hardware" : {
+    "lift" : {
+      "freqMin" : 0,
+      "freqMax" : 15000,
+      "dutyMin" : 0.5,
+      "dutyMax" : 0.5,
+      "reverse" : true,
+      "inverse" : false,
+      "acceleration" : 4
+    },
+    "slift" : {
+      "freqMin" : 0,
+      "freqMax" : 25000,
+      "dutyMin" : 0.5,
+      "dutyMax" : 0.5,
+      "reverse" : false,
+      "inverse" : false,
+      "acceleration" : 4
+    },
+    "pump1" : {
+      "freqMin" : 0,
+      "freqMax" : 8000,
+      "dutyMin" : 0.5,
+      "dutyMax" : 0.5,
+      "reverse" : true,
+      "inverse" : false,
+      "acceleration" : 4
+    },
+    "pump2" : {
+      "freqMin" : 9765,
+      "freqMax" : 9765,
+      "dutyMin" : 0,
+      "dutyMax" : 0.75,
+      "reverse" : true,
+      "inverse" : true,
+      "acceleration" : 4
+    },
+    "measure" : {
+      "Q" : 46.83841,
+      "l" : 3,
+      "h" : 0.1,
+      "mu" : 1
+    },
+    "piezo" : {
+      "value" : 4,
+      "histeresis" : 0.079999998,
+      "scale" : 769.2310181,
+      "nearFactor" : 0.300000012
+    },
+    "camera" : {
+      "cap" : 3.03,
+      "tolerance" : 0.2
+    },
+    "adc" : {
+      "0" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 1,
+        "bipolar" : false,
+        "buffer" : false
+      },
+      "1" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 1,
+        "bipolar" : false,
+        "buffer" : false
+      },
+      "2" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 1,
+        "bipolar" : true,
+        "buffer" : false
+      },
+      "3" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 1,
+        "bipolar" : false,
+        "buffer" : false
+      },
+      "4" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 1,
+        "bipolar" : false,
+        "buffer" : false
+      },
+      "5" : {
+        "enabled" : true,
+        "zero" : 0,
+        "gain" : 64,
+        "bipolar" : true,
+        "buffer" : false
+      }
+    },
+    "adc_ch_map" : [ 0, 1, 2, 1, 4, 5 ],
+    "adc_ch_laser" : [ 1, 1, 0, 0, 1, 1 ],
+    "pres" : {
+      "limit" : 130000
+    }
+  },
+  "normalization" : {
+    "pressureDiff" : {
+      "zeroPressureTime" : 5,
+      "averagingTime" : 5,
+      "averagingOffset" : 0
+    },
+    "reflectedLight" : {
+      "reflectionBias" : 0,
+      "averagingTime" : 5,
+      "averagingOffset" : 0
+    },
+    "diffusedLight" : {
+      "averagingTime" : 5,
+      "averagingOffset" : 0
+    },
+    "enableADC3" : false,
+    "laserScale" : 1
+  },
+  "ui" : {
+    "plot" : {
+      "scaleY" : [ -13, 15 ]
+    }
+  }
+}
