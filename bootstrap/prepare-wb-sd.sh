@@ -5,7 +5,7 @@ RESUME=false
 if [[ "${1:-}" == "--resume" ]]; then RESUME=true; shift; fi
 IMAGE="${1:-2025-05-13-raspios-bookworm-arm64.img.xz}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-VERSION="${WB_VERSION:-0.2.20}"
+VERSION="${WB_VERSION:-0.2.21}"
 REPO="https://raw.githubusercontent.com/an2an1970/wb.update/v$VERSION"
 PACKAGE="${WB_PACKAGE:-$PWD/wb-$VERSION.wbpkg}"
 fail() { echo "ERROR: $*" >&2; exit 1; }
