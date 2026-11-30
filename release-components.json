@@ -1,5 +1,5 @@
 {
-  "version": "0.2.22",
+  "version": "0.2.23",
   "components": {
     "wb.srv": {
       "tag": "4.0-172-g77e7a36-pi",
