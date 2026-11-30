@@ -32,3 +32,15 @@ class WaylandKioskTests(unittest.TestCase):
                          'user-session=labwc', 'A-F4', 'C-S-i',
                          'wayland-0', 'wb-kiosk-keyboard.service'):
             self.assertIn(expected, script)
+
+class WifiRadioTests(unittest.TestCase):
+    def test_radio_enable(self):
+        from unittest.mock import patch, call
+        from installer import network_support
+        with patch.object(network_support.shutil, "which", return_value="/usr/sbin/rfkill"), \
+             patch.object(network_support.subprocess, "run") as run, \
+             patch.object(network_support.subprocess, "check_output", return_value="enabled\n"):
+            network_support.enable_wifi_radio()
+            self.assertEqual(run.call_args_list, [
+                call(["rfkill", "unblock", "wifi"], check=True),
+                call(["nmcli", "radio", "wifi", "on"], check=True)])

@@ -1,4 +1,4 @@
-"""System setup for Network API. Never changes NetworkManager connections or hostname."""
+"""System setup for Network API. Enables the Wi-Fi radio at installation; never changes saved connections or hostname."""
 import json
 import os
 import pwd
@@ -138,8 +138,21 @@ def update_properties(path=CONFIG):
         if os.path.exists(temporary):
             os.unlink(temporary)
 
+def enable_wifi_radio():
+    # Restore the radio on a fresh appliance or an existing WB update.
+    # Do not create, activate explicitly, or modify any saved connection.
+    if shutil.which("rfkill") is None:
+        subprocess.run(["apt-get", "update"], check=True)
+        subprocess.run(["apt-get", "install", "-y", "--no-remove", "rfkill"], check=True)
+    subprocess.run(["rfkill", "unblock", "wifi"], check=True)
+    subprocess.run(["nmcli", "radio", "wifi", "on"], check=True)
+    state = subprocess.check_output(["nmcli", "-t", "-f", "WIFI", "general"], text=True).strip()
+    if state != "enabled":
+        raise RuntimeError("NetworkManager Wi-Fi radio did not enable: " + state)
+
 def install(helper):
     check_dependencies()
+    enable_wifi_radio()
     account = pwd.getpwnam("wbui")
     if TRANSACTIONS.is_symlink() or (TRANSACTIONS.exists() and not TRANSACTIONS.is_dir()):
         raise RuntimeError("Unsafe transaction directory")

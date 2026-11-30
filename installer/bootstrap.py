@@ -100,7 +100,7 @@ def ensure_packages():
         time.sleep(2)
     command("apt-get", "update")
     command("apt-get", "install", "-y", "openjdk-17-jre-headless", "chromium-browser",
-            "lightdm", "labwc", "openbox", "x11-xserver-utils", "curl", "network-manager", "policykit-1", "python3-dbus",
+            "lightdm", "labwc", "openbox", "x11-xserver-utils", "curl", "rfkill", "network-manager", "policykit-1", "python3-dbus",
             "sudo", "python3-serial", "python3-pip", "device-tree-compiler")
     ensure_labwc()
     if not shutil.which("pinctrl"):
