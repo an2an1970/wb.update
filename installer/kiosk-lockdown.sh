@@ -7,24 +7,26 @@ HOME_DIR="$(getent passwd "$USER_NAME" | cut -d: -f6)"
 [[ -n "$HOME_DIR" && -d "$HOME_DIR" ]] || { echo "Missing kiosk user" >&2; exit 1; }
 BACKUP="/var/lib/wb-kiosk-lockdown"
 OPENBOX_DIR="$HOME_DIR/.config/openbox"
-OPENBOX_FILE="$OPENBOX_DIR/lxde-pi-rc.xml"
-OPENBOX_TEMPLATE="/etc/xdg/openbox/lxde-pi-rc.xml"
-CREATED_MARKER="$BACKUP/openbox-created"
+OPENBOX_FILES=("$OPENBOX_DIR/lxde-pi-rc.xml" "$OPENBOX_DIR/rc.xml")
 XORG_FILE="/etc/X11/xorg.conf.d/98-wb-keyboard-lockdown.conf"
 LIGHTDM_FILE="/etc/lightdm/lightdm.conf.d/90-wb-kiosk-lockdown.conf"
 mkdir -p "$BACKUP" "$OPENBOX_DIR" "$(dirname "$XORG_FILE")" "$(dirname "$LIGHTDM_FILE")"
 if [[ "${1:-}" == "--disable" ]]; then
-  for item in "$OPENBOX_FILE" "$XORG_FILE" "$LIGHTDM_FILE"; do
+  for item in "${OPENBOX_FILES[@]}" "$XORG_FILE" "$LIGHTDM_FILE"; do
     name="$(echo "$item" | tr / _)"
     if [[ -f "$BACKUP/$name" ]]; then
       cp -p "$BACKUP/$name" "$item"
-    elif [[ "$item" == "$OPENBOX_FILE" ]]; then
-      if [[ -f "$CREATED_MARKER" ]]; then rm -f "$item"; fi
+    elif [[ "$item" == "$OPENBOX_DIR/"* ]]; then
+      if [[ -f "$BACKUP/$name.created" || ( "$item" == "$OPENBOX_DIR/lxde-pi-rc.xml" && -f "$BACKUP/openbox-created" ) ]]; then rm -f "$item"; fi
     else
       rm -f "$item"
     fi
   done
-  rm -f "$CREATED_MARKER"
+  rm -f "$BACKUP/openbox-created"
+  for item in "${OPENBOX_FILES[@]}"; do
+    name="$(echo "$item" | tr / _)"
+    rm -f "$BACKUP/$name.created"
+  done
   systemctl unmask ctrl-alt-del.target 2>/dev/null || true
   systemctl disable --now wb-kiosk-keyboard.service 2>/dev/null || true
   rm -f /etc/systemd/system/wb-kiosk-keyboard.service
@@ -32,11 +34,19 @@ if [[ "${1:-}" == "--disable" ]]; then
   echo "Lockdown disabled; reboot to restore Xorg and LightDM behavior."
   exit 0
 fi
-for item in "$OPENBOX_FILE" "$XORG_FILE" "$LIGHTDM_FILE"; do
+for item in "${OPENBOX_FILES[@]}" "$XORG_FILE" "$LIGHTDM_FILE"; do
   name="$(echo "$item" | tr / _)"
-  if [[ -f "$item" && ! -e "$BACKUP/$name" ]]; then cp -p "$item" "$BACKUP/$name"; fi
+  if [[ -f "$item" && ! -e "$BACKUP/$name" && ! -e "$BACKUP/$name.created" ]]; then
+    if [[ "$item" != "$OPENBOX_DIR/lxde-pi-rc.xml" || ! -f "$BACKUP/openbox-created" ]]; then
+      cp -p "$item" "$BACKUP/$name"
+    fi
+  fi
 done
-# Preserve window rules, themes and menus; remove only global keyboard bindings.
+# Preserve window rules, themes and menus in both supported Openbox sessions.
+for OPENBOX_FILE in "${OPENBOX_FILES[@]}"; do
+OPENBOX_TEMPLATE="/etc/xdg/openbox/$(basename "$OPENBOX_FILE")"
+name="$(echo "$OPENBOX_FILE" | tr / _)"
+CREATED_MARKER="$BACKUP/$name.created"
 if [[ ! -f "$OPENBOX_FILE" ]]; then
   if [[ ! -f "$OPENBOX_TEMPLATE" || -L "$OPENBOX_TEMPLATE" ]]; then
     echo "Openbox system template missing or unsafe: $OPENBOX_TEMPLATE" >&2
@@ -51,7 +61,7 @@ import pathlib, re, sys
 p=pathlib.Path(sys.argv[1])
 s=p.read_text()
 s,n=re.subn(r'<keyboard(?:\s[^>]*)?>.*?</keyboard>', '<keyboard/>', s, count=1, flags=re.S)
-if n!=1: raise SystemExit('Openbox keyboard section not found; refusing to overwrite config')
+if n!=1 and not re.search(r'<keyboard\s*/>', s): raise SystemExit('Openbox keyboard section not found; refusing to overwrite config')
 p.write_text(s)
 PY
 else
@@ -59,6 +69,7 @@ else
   exit 1
 fi
 chown "$USER_NAME:$(id -gn "$USER_NAME")" "$OPENBOX_FILE"
+done
 cat > "$XORG_FILE" <<'EOF'
 Section "ServerFlags"
     Option "DontVTSwitch" "true"
