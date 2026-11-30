@@ -1,9 +1,9 @@
 {
-  "version": "0.2.23",
+  "version": "0.2.24",
   "components": {
     "wb.srv": {
-      "tag": "4.0-172-g77e7a36-pi",
-      "sha": "77e7a36970c34fc6cff8b41e01ccef03578106ad"
+      "tag": "4.0-172-gccabc18-pi",
+      "sha": "ccabc18ccbce10078d3c1ba476a144a95101aaf7"
     },
     "wb.ui": {
       "tag": "0.3-251",
