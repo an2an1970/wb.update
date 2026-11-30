@@ -53,3 +53,25 @@ Confirm a changed MainPID, increased NRestarts, HTTP readiness and actual
 UART /ping/reset in the server journal. Test the restart limit separately
 with a transient service to avoid repeated ESP resets. Hardware results
 must be recorded separately.
+
+## wb22 acceptance results — 2026-11-30
+
+Tested installer module from b9decc2 on WB 0.2.24, Java 17.0.21.1,
+7.9 GiB RAM, approximately 20 GiB free disk, max heap 2016 MiB.
+
+- Actual Java heap exhaustion via a temporary attach agent: JVM terminated,
+  systemd restarted it (PID 36890 -> 37316), Tomcat started on 7777,
+  ESP reset completed, first UART ping returned, settings and script loaded.
+- Opt-in heap dump: 1,710,374,795 bytes in 42.667 seconds, mode 0600,
+  wbui:wbui, correct directory. JVM exited and restarted (37592 -> 37900);
+  first UART ping returned. Opt-in disabled again after the test.
+- Restart limit: separate transient failing systemd service with identical
+  restart parameters started five times; sixth attempt refused with
+  "Start request repeated too quickly." No repeated ESP resets required.
+- GC logging active in real service; isolated Java rotation test with
+  100 KiB target produced five archives and active file, 612 KiB disk usage.
+- Retention helper tested with synthetic files in an isolated temporary
+  directory; operator confirmed OK (raw output not supplied).
+- Full fresh SD installation and package update regression tests not yet
+  performed for this change. No fatal JVM crash was deliberately induced.
+- UART watchdog not implemented; observed firmware ping period 10 seconds.
