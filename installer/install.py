@@ -280,6 +280,7 @@ def install(args):
             if debug_dropin.is_file():
                 debug_dropin.unlink()
                 debug_removed = True
+            run("python3", str(Path(__file__).resolve().with_name("jvm_diagnostics.py")), "install")
             run("systemctl", "daemon-reload")
             # wb-ui.service requires wb-srv and may be stopped by systemd; restart if needed.
             replacements = [(jar, stage / "wb.srv.jar"), (ui, stage / "static")]

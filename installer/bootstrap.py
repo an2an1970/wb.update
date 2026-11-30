@@ -231,6 +231,7 @@ def provision():
     script_dest.chmod(0o640)
     os.chown(ROOT, user.pw_uid, user.pw_gid)
     write_if_absent("/etc/systemd/system/wb-srv.service", SERVER_UNIT)
+    command("python3", str(Path(__file__).resolve().with_name("jvm_diagnostics.py")), "install")
     write_if_absent("/etc/systemd/system/wb-ui.service", UI_UNIT)
     write_if_absent(ROOT / "boot.sh", BOOT, 0o755)
     write_if_absent(ROOT / "reset.sh", RESET, 0o755)
