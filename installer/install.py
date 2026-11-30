@@ -206,6 +206,11 @@ def install(args):
     configure_qr_uart(dry_run=True)
     configure_experiment_storage(root, dry_run=True)
     check_dependencies()
+    try:
+        from .bootstrap import ensure_labwc
+    except ImportError:
+        from bootstrap import ensure_labwc
+    ensure_labwc()
     with zipfile.ZipFile(args.package) as archive:
         recovery_helper = archive.read("installer/network-recover.py")
     kiosk_script = Path(__file__).resolve().with_name("kiosk-lockdown.sh")

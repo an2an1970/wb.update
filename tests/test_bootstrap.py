@@ -23,3 +23,12 @@ class BootstrapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class WaylandKioskTests(unittest.TestCase):
+    def test_wayland_configuration_is_bundled(self):
+        from pathlib import Path
+        script = Path(bootstrap.__file__).with_name("kiosk-lockdown.sh").read_text()
+        for expected in ('mouseEmulation="no"', '--ozone-platform=wayland',
+                         'user-session=labwc', 'A-F4', 'C-S-i',
+                         'wayland-0', 'wb-kiosk-keyboard.service'):
+            self.assertIn(expected, script)

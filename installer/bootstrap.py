@@ -100,8 +100,9 @@ def ensure_packages():
         time.sleep(2)
     command("apt-get", "update")
     command("apt-get", "install", "-y", "openjdk-17-jre-headless", "chromium-browser",
-            "lightdm", "openbox", "x11-xserver-utils", "curl", "network-manager", "policykit-1", "python3-dbus",
+            "lightdm", "labwc", "openbox", "x11-xserver-utils", "curl", "network-manager", "policykit-1", "python3-dbus",
             "sudo", "python3-serial", "python3-pip", "device-tree-compiler")
+    ensure_labwc()
     if not shutil.which("pinctrl"):
         command("apt-get", "install", "-y", "raspi-utils")
     if not shutil.which("esptool") and not shutil.which("esptool.py"):
@@ -116,6 +117,15 @@ def ensure_packages():
     for executable in ("java", "chromium-browser", "pinctrl", "esptool", "nmcli"):
         if not shutil.which(executable):
             raise RuntimeError("Missing bootstrap executable: " + executable)
+
+def ensure_labwc():
+    result = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "labwc"],
+                            capture_output=True, text=True)
+    if result.returncode or subprocess.run(["dpkg", "--compare-versions", result.stdout.strip(), "lt", "0.8.4"]).returncode == 0:
+        command("apt-get", "update")
+        command("apt-get", "install", "-y", "--no-remove", "labwc")
+        version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "labwc"], text=True).strip()
+        command("dpkg", "--compare-versions", version, "ge", "0.8.4")
 
 def write_if_absent(path, contents, mode=0o644):
     path = Path(path)
@@ -193,8 +203,8 @@ def provision():
     if main_lightdm.is_file():
         original = main_lightdm.read_text()
         updated = re.sub(r"(?m)^(autologin-user\s*=)[^\n]*", r"\g<1>wbui", original)
-        updated = re.sub(r"(?m)^(user-session\s*=)[^\n]*", r"\g<1>wb-kiosk", updated)
-        updated = re.sub(r"(?m)^(autologin-session\s*=)[^\n]*", r"\g<1>wb-kiosk", updated)
+        updated = re.sub(r"(?m)^(user-session\s*=)[^\n]*", r"\g<1>labwc", updated)
+        updated = re.sub(r"(?m)^(autologin-session\s*=)[^\n]*", r"\g<1>labwc", updated)
         if updated != original:
             main_lightdm.write_text(updated)
     # Hardware calibration is device-specific. Import the supplied settings
@@ -224,13 +234,12 @@ def provision():
     write_if_absent("/etc/systemd/system/wb-ui.service", UI_UNIT)
     write_if_absent(ROOT / "boot.sh", BOOT, 0o755)
     write_if_absent(ROOT / "reset.sh", RESET, 0o755)
-    write_if_absent("/usr/share/xsessions/wb-kiosk.desktop",
-                    "[Desktop Entry]\nName=WB Kiosk\nComment=WB fullscreen interface\nExec=/usr/bin/openbox-session\nType=Application\n")
     write_if_absent("/etc/lightdm/lightdm.conf.d/12-wb-autologin.conf",
-                    "[Seat:*]\nautologin-user=wbui\nautologin-user-timeout=0\nuser-session=wb-kiosk\n")
+                    "[Seat:*]\nautologin-user=wbui\nautologin-user-timeout=0\nuser-session=labwc\nautologin-session=labwc\n")
     if shutil.which("raspi-config"):
         command("raspi-config", "nonint", "do_serial_cons", "1")
         command("raspi-config", "nonint", "do_serial_hw", "0")
+    command("bash", str(Path(__file__).resolve().with_name("kiosk-lockdown.sh")))
     command("systemctl", "set-default", "graphical.target")
     command("systemctl", "daemon-reload")
     # Application services are enabled only after successful payload installation.

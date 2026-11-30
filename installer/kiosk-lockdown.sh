@@ -11,6 +11,65 @@ OPENBOX_FILES=("$OPENBOX_DIR/lxde-pi-rc.xml" "$OPENBOX_DIR/rc.xml")
 XORG_FILE="/etc/X11/xorg.conf.d/98-wb-keyboard-lockdown.conf"
 LIGHTDM_FILE="/etc/lightdm/lightdm.conf.d/90-wb-kiosk-lockdown.conf"
 mkdir -p "$BACKUP" "$OPENBOX_DIR" "$(dirname "$XORG_FILE")" "$(dirname "$LIGHTDM_FILE")"
+# Configure the dedicated kiosk account for native Wayland. No desktop autostart.
+if [[ "${1:-}" != "--disable" ]]; then
+  dpkg --compare-versions "$(dpkg-query -W -f='${Version}' labwc)" ge 0.8.4
+  test -f /usr/share/wayland-sessions/labwc.desktop
+  uid="$(id -u "$USER_NAME")"
+  group="$(id -gn "$USER_NAME")"
+  install -d -o "$USER_NAME" -g "$group" "$HOME_DIR/.config" "$HOME_DIR/.config/labwc"
+  install -d -m 0700 "$BACKUP/wayland"
+  for path in "$HOME_DIR/.config/labwc/rc.xml" "$HOME_DIR/.config/labwc/autostart" /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/12-wb-autologin.conf; do
+    name="$(echo "$path" | tr / _)"
+    if [[ -f "$path" && ! -e "$BACKUP/wayland/$name" ]]; then
+      cp -a "$path" "$BACKUP/wayland/$name"
+    fi
+  done
+  cat > "$HOME_DIR/.config/labwc/rc.xml" <<'EOF'
+<?xml version="1.0"?>
+<labwc_config>
+  <touch deviceName="11-005d Goodix Capacitive TouchScreen" mapToOutput="DSI-2" mouseEmulation="no"/>
+  <keyboard>
+EOF
+  for key in A-Tab A-S-Tab A-F4 A-space C-A-Delete C-A-BackSpace C-l C-t C-w C-n C-S-n C-S-t C-S-i C-S-j C-S-Delete C-r C-F4 C-Page_Up C-Page_Down F11 F12 Super_L Super_R; do
+    printf '    <keybind key="%s"><action name="Execute" command="/usr/bin/true"/></keybind>\n' "$key"
+  done >> "$HOME_DIR/.config/labwc/rc.xml"
+  printf '  </keyboard>\n</labwc_config>\n' >> "$HOME_DIR/.config/labwc/rc.xml"
+  : > "$HOME_DIR/.config/labwc/autostart"
+  chown "$USER_NAME:$group" "$HOME_DIR/.config/labwc/"{rc.xml,autostart}
+  chmod 644 "$HOME_DIR/.config/labwc/rc.xml"
+  chmod 755 "$HOME_DIR/.config/labwc/autostart"
+  install -d /etc/lightdm/lightdm.conf.d /etc/systemd/system/wb-ui.service.d
+  cat > /etc/lightdm/lightdm.conf.d/12-wb-autologin.conf <<EOF
+[Seat:*]
+autologin-user=$USER_NAME
+autologin-user-timeout=0
+user-session=labwc
+autologin-session=labwc
+EOF
+  if [[ -f /etc/lightdm/lightdm.conf ]]; then
+    sed -i -E "s/^(user-session|autologin-session)[[:space:]]*=.*/\\1=labwc/; s/^autologin-user[[:space:]]*=.*/autologin-user=$USER_NAME/" /etc/lightdm/lightdm.conf
+  fi
+  cat > /etc/systemd/system/wb-ui.service.d/99-wayland-test.conf <<EOF
+[Service]
+Environment=DISPLAY=
+Environment=XAUTHORITY=
+Environment=XDG_RUNTIME_DIR=/run/user/$uid
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_SESSION_TYPE=wayland
+ExecStartPre=
+ExecStartPre=/bin/sh -c 'until test -S "\$XDG_RUNTIME_DIR/\$WAYLAND_DISPLAY"; do sleep 1; done'
+ExecStartPre=/bin/sh -c 'until /usr/bin/curl -fsS http://127.0.0.1:7777/favicon.ico >/dev/null; do sleep 1; done'
+ExecStart=
+ExecStart=/usr/lib/chromium/chromium --ozone-platform=wayland --kiosk --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir=$HOME_DIR/.config/wb-screen-chromium --disable-gpu --noerrdialogs --disable-session-crashed-bubble --disable-infobars --check-for-update-interval=31536000 --disable-screensaver --disable-pinch --overscroll-history-navigation=0 http://127.0.0.1:7777/
+EOF
+  # X11 shortcut grabs do not protect a native Wayland client.
+  systemctl disable --now wb-kiosk-keyboard.service 2>/dev/null || true
+  systemctl mask ctrl-alt-del.target
+  systemctl daemon-reload
+  echo "Wayland kiosk configured; reboot required."
+  exit 0
+fi
 if [[ "${1:-}" == "--disable" ]]; then
   for item in "${OPENBOX_FILES[@]}" "$XORG_FILE" "$LIGHTDM_FILE"; do
     name="$(echo "$item" | tr / _)"
@@ -27,6 +86,13 @@ if [[ "${1:-}" == "--disable" ]]; then
     name="$(echo "$item" | tr / _)"
     rm -f "$BACKUP/$name.created"
   done
+  if [[ -f "$HOME_DIR/.config/labwc/rc.xml" ]]; then
+    python3 - "$HOME_DIR/.config/labwc/rc.xml" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+p.write_text(re.sub(r'<keyboard>.*?</keyboard>', '<keyboard><default/></keyboard>', p.read_text(), flags=re.S))
+PY
+  fi
   systemctl unmask ctrl-alt-del.target 2>/dev/null || true
   systemctl disable --now wb-kiosk-keyboard.service 2>/dev/null || true
   rm -f /etc/systemd/system/wb-kiosk-keyboard.service
