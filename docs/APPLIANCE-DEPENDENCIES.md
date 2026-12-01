@@ -40,3 +40,12 @@ UI shutdown menu; a non-destructive preliminary check is:
 Expected response is s "yes" in the absence of a blocking inhibitor. The
 backend's existing poweroff implementation is unchanged. Real poweroff
 and peripheral shutdown are hardware acceptance tests.
+
+## Screen saver backlight
+
+The verified wb22 panel is /sys/class/backlight/11-0045/brightness.
+Both installation modes set its group to video and grant group write access,
+verify access as wbui and install a persistent udev rule for that exact panel.
+No brightness value is written by the installer. On other panels the installer
+warns and does not grant blanket access; display-off requires separate hardware
+verification. The rule and actual wake behavior require physical acceptance.

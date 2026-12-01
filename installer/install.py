@@ -206,11 +206,12 @@ def install(args):
     # Converge existing appliances as well as fresh installs. Complete
     # dependency and group checks before stopping WB or flashing ESP.
     try:
-        from .bootstrap import ensure_packages, ensure_wb_groups
+        from .bootstrap import ensure_packages, ensure_wb_groups, ensure_backlight
     except ImportError:
-        from bootstrap import ensure_packages, ensure_wb_groups
+        from bootstrap import ensure_packages, ensure_wb_groups, ensure_backlight
     ensure_packages()
     ensure_wb_groups()
+    ensure_backlight()
     configure_qr_uart(dry_run=True)
     configure_experiment_storage(root, dry_run=True)
     check_dependencies()

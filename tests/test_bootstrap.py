@@ -93,3 +93,16 @@ class PoweroffPolicyTests(unittest.TestCase):
         self.assertIn("install_file(POWER_POLKIT, POWER_RULE)",
                       inspect.getsource(network_support.install))
         self.assertEqual(network_support.POWER_POLKIT.name, "10-wb-poweroff.rules")
+
+
+class BacklightPolicyTests(unittest.TestCase):
+    def test_rule_targets_only_verified_panel(self):
+        self.assertIn('SUBSYSTEM=="backlight"', bootstrap.BACKLIGHT_RULE)
+        self.assertIn('KERNEL=="11-0045"', bootstrap.BACKLIGHT_RULE)
+        self.assertIn('chgrp video /sys%p/brightness', bootstrap.BACKLIGHT_RULE)
+        self.assertIn('chmod g+w /sys%p/brightness', bootstrap.BACKLIGHT_RULE)
+        self.assertNotIn("0666", bootstrap.BACKLIGHT_RULE)
+
+    def test_update_applies_backlight_policy(self):
+        source = (Path(bootstrap.__file__).parent / "install.py").read_text()
+        self.assertIn("    ensure_wb_groups()\n    ensure_backlight()", source)

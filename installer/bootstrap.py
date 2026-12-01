@@ -118,6 +118,31 @@ def ensure_wb_groups():
         raise RuntimeError("Incomplete wbui supplementary groups")
 
 
+# Only the verified WB panel is granted writable brightness; no world access.
+BACKLIGHT_RULE = ('ACTION=="add|change", SUBSYSTEM=="backlight", KERNEL=="11-0045", '
+                  'RUN+="/usr/bin/chgrp video /sys%p/brightness", '
+                  'RUN+="/usr/bin/chmod g+w /sys%p/brightness"\n')
+BACKLIGHT_RULE_PATH = Path("/etc/udev/rules.d/99-wb-backlight.rules")
+BACKLIGHT_BRIGHTNESS = Path("/sys/class/backlight/11-0045/brightness")
+
+
+def ensure_backlight():
+    if BACKLIGHT_RULE_PATH.is_symlink() or (BACKLIGHT_RULE_PATH.exists() and
+                                          not BACKLIGHT_RULE_PATH.is_file()):
+        raise RuntimeError("Unsafe WB backlight rule path")
+    BACKLIGHT_RULE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BACKLIGHT_RULE_PATH.write_text(BACKLIGHT_RULE)
+    os.chown(BACKLIGHT_RULE_PATH, 0, 0)
+    BACKLIGHT_RULE_PATH.chmod(0o644)
+    command("udevadm", "control", "--reload-rules")
+    if not BACKLIGHT_BRIGHTNESS.is_file():
+        print("WARNING: verified WB backlight 11-0045 not present; display-off may be unavailable")
+        return
+    command("chgrp", "video", str(BACKLIGHT_BRIGHTNESS))
+    command("chmod", "g+w", str(BACKLIGHT_BRIGHTNESS))
+    command("sudo", "-n", "-u", "wbui", "test", "-w", str(BACKLIGHT_BRIGHTNESS))
+
+
 def ensure_packages():
     # Fresh SD images can boot with a stale clock; apt must not run before NTP.
     import time
@@ -198,6 +223,7 @@ def provision():
             args += ["--groups", ",".join(groups)]
         command(*(args + ["wbui"]))
     ensure_wb_groups()
+    ensure_backlight()
     ROOT.mkdir(parents=True, exist_ok=True)
     user = pwd.getpwnam("wbui")
     logs = Path("/var/log/wb.srv")
