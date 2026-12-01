@@ -44,3 +44,32 @@ class WifiRadioTests(unittest.TestCase):
             self.assertEqual(run.call_args_list, [
                 call(["rfkill", "unblock", "wifi"], check=True),
                 call(["nmcli", "radio", "wifi", "on"], check=True)])
+
+
+class SharedDependencyTests(unittest.TestCase):
+    def test_required_packages_are_targeted(self):
+        for package in ("labwc", "chromium-browser", "openjdk-17-jre-headless",
+                        "network-manager", "rfkill", "python3-dbus",
+                        "python3-serial", "device-tree-compiler", "rsync"):
+            self.assertIn(package, bootstrap.WB_PACKAGES)
+
+    def test_groups_append_only_missing_memberships(self):
+        from types import SimpleNamespace
+        groups = {name: SimpleNamespace(gr_gid=i+10, gr_mem=[])
+                  for i, name in enumerate(bootstrap.WB_GROUPS)}
+        groups["audio"].gr_mem = ["wbui"]
+        account = SimpleNamespace(pw_name="wbui", pw_gid=100)
+        with patch.object(bootstrap.pwd, "getpwnam", return_value=account), \
+             patch.object(bootstrap.grp, "getgrnam", side_effect=groups.__getitem__), \
+             patch.object(bootstrap.os, "getgrouplist", return_value=[100, *range(10,16)]), \
+             patch.object(bootstrap, "command") as command:
+            bootstrap.ensure_wb_groups()
+            command.assert_called_once_with("usermod", "-aG",
+                                            "video,input,render,dialout,gpio", "wbui")
+
+    def test_update_provisions_before_dependency_checks_and_flash(self):
+        source = (Path(bootstrap.__file__).parent / "install.py").read_text()
+        start = source.index("    ensure_packages()")
+        self.assertLess(start, source.index("    ensure_wb_groups()", start))
+        self.assertLess(start, source.index("    check_dependencies()", start))
+        self.assertLess(start, source.index('run("systemctl", "stop", "wb-srv.service")', start))

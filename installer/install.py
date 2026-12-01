@@ -203,14 +203,17 @@ def install(args):
         raise ValueError("Unsigned package: --allow-unsigned required for test deployments")
     if root != ROOT:
         raise ValueError("This installer only supports /opt/wb.srv; systemd override uses that path")
+    # Converge existing appliances as well as fresh installs. Complete
+    # dependency and group checks before stopping WB or flashing ESP.
+    try:
+        from .bootstrap import ensure_packages, ensure_wb_groups
+    except ImportError:
+        from bootstrap import ensure_packages, ensure_wb_groups
+    ensure_packages()
+    ensure_wb_groups()
     configure_qr_uart(dry_run=True)
     configure_experiment_storage(root, dry_run=True)
     check_dependencies()
-    try:
-        from .bootstrap import ensure_labwc
-    except ImportError:
-        from bootstrap import ensure_labwc
-    ensure_labwc()
     with zipfile.ZipFile(args.package) as archive:
         recovery_helper = archive.read("installer/network-recover.py")
     kiosk_script = Path(__file__).resolve().with_name("kiosk-lockdown.sh")

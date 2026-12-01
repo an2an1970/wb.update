@@ -1,5 +1,6 @@
 """First-install provisioning for Raspberry Pi OS Bookworm with Desktop."""
 import os
+import grp
 import pwd
 import shutil
 import subprocess
@@ -84,6 +85,39 @@ def preflight():
     if ROOT.is_symlink() or (ROOT.exists() and any(ROOT.iterdir())):
         raise RuntimeError("Refusing bootstrap over nonempty deployment; use update mode")
 
+# Shared appliance dependency policy: install missing and upgrade named
+# packages to the configured Bookworm APT candidate, never the whole OS.
+WB_PACKAGES = (
+    "openjdk-17-jre-headless", "chromium-browser", "lightdm", "labwc",
+    "openbox", "x11-xserver-utils", "curl", "rfkill", "network-manager",
+    "policykit-1", "python3-dbus", "sudo", "python3-serial", "python3-pip",
+    "device-tree-compiler", "rsync",
+)
+WB_GROUPS = ("audio", "video", "input", "render", "dialout", "gpio")
+
+
+def ensure_wb_groups():
+    # Append only; never replace site-specific supplementary groups.
+    account = pwd.getpwnam("wbui")
+    missing = []
+    groups = []
+    for name in WB_GROUPS:
+        try:
+            group = grp.getgrnam(name)
+        except KeyError:
+            missing.append(name)
+            continue
+        if group.gr_gid != account.pw_gid and account.pw_name not in group.gr_mem:
+            groups.append(name)
+    if missing:
+        raise RuntimeError("Missing appliance system groups: " + ", ".join(missing))
+    if groups:
+        command("usermod", "-aG", ",".join(groups), "wbui")
+    actual = set(os.getgrouplist("wbui", account.pw_gid))
+    if any(grp.getgrnam(name).gr_gid not in actual for name in WB_GROUPS):
+        raise RuntimeError("Incomplete wbui supplementary groups")
+
+
 def ensure_packages():
     # Fresh SD images can boot with a stale clock; apt must not run before NTP.
     import time
@@ -99,24 +133,30 @@ def ensure_packages():
             raise RuntimeError("Clock synchronization timed out; refusing apt with an unverified clock")
         time.sleep(2)
     command("apt-get", "update")
-    command("apt-get", "install", "-y", "openjdk-17-jre-headless", "chromium-browser",
-            "lightdm", "labwc", "openbox", "x11-xserver-utils", "curl", "rfkill", "network-manager", "policykit-1", "python3-dbus",
-            "sudo", "python3-serial", "python3-pip", "device-tree-compiler")
+    command("apt-get", "install", "-y", "--no-remove", *WB_PACKAGES)
     ensure_labwc()
     if not shutil.which("pinctrl"):
-        command("apt-get", "install", "-y", "raspi-utils")
+        command("apt-get", "install", "-y", "--no-remove", "raspi-utils")
     if not shutil.which("esptool") and not shutil.which("esptool.py"):
         # Raspberry Pi OS Bookworm does not necessarily ship an apt package named esptool.
-        command("apt-get", "install", "-y", "python3-venv")
+        command("apt-get", "install", "-y", "--no-remove", "python3-venv")
         command("python3", "-m", "venv", "/opt/wb-esptool-venv")
         command("/opt/wb-esptool-venv/bin/pip", "install", "esptool")
         Path("/usr/local/bin/esptool").symlink_to("/opt/wb-esptool-venv/bin/esptool")
     if not shutil.which("esptool") and shutil.which("esptool.py"):
-        Path("/usr/local/bin/esptool").write_text('#!/bin/sh\\nexec /usr/bin/esptool.py "$@"\\n')
+        Path("/usr/local/bin/esptool").write_text('#!/bin/sh\nexec /usr/bin/esptool.py "$@"\n')
         Path("/usr/local/bin/esptool").chmod(0o755)
-    for executable in ("java", "chromium-browser", "pinctrl", "esptool", "nmcli"):
+    for executable in ("java", "chromium-browser", "pinctrl", "esptool", "nmcli",
+                       "dtc", "rfkill", "curl", "rsync", "pkcheck", "pkaction"):
         if not shutil.which(executable):
-            raise RuntimeError("Missing bootstrap executable: " + executable)
+            raise RuntimeError("Missing WB executable: " + executable)
+    for path in ("/usr/lib/chromium/chromium", "/usr/share/wayland-sessions/labwc.desktop"):
+        if not Path(path).is_file():
+            raise RuntimeError("Missing kiosk dependency: " + path)
+    command("/usr/bin/python3", "-c", "import dbus, serial")
+    version = subprocess.check_output(["/usr/bin/java", "-version"], stderr=subprocess.STDOUT, text=True)
+    if 'version "17.' not in version and 'version "17"' not in version:
+        raise RuntimeError("WB requires Java 17 as /usr/bin/java")
 
 def ensure_labwc():
     result = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "labwc"],
@@ -157,8 +197,7 @@ def provision():
         if groups:
             args += ["--groups", ",".join(groups)]
         command(*(args + ["wbui"]))
-    # GPIO access is required for pinctrl, including on repeated provisioning.
-    command("usermod", "-aG", "gpio", "wbui")
+    ensure_wb_groups()
     ROOT.mkdir(parents=True, exist_ok=True)
     user = pwd.getpwnam("wbui")
     logs = Path("/var/log/wb.srv")
