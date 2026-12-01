@@ -73,3 +73,23 @@ class SharedDependencyTests(unittest.TestCase):
         self.assertLess(start, source.index("    ensure_wb_groups()", start))
         self.assertLess(start, source.index("    check_dependencies()", start))
         self.assertLess(start, source.index('run("systemctl", "stop", "wb-srv.service")', start))
+
+
+class PoweroffPolicyTests(unittest.TestCase):
+    def test_policy_is_limited_to_appliance_poweroff(self):
+        import re
+        from installer import network_support
+        self.assertIn('subject.user === "wbui"', network_support.POWER_RULE)
+        self.assertEqual(set(re.findall(r'"(org\.[^"]+)"', network_support.POWER_RULE)), {
+            "org.freedesktop.login1.power-off",
+            "org.freedesktop.login1.power-off-multiple-sessions",
+        })
+        self.assertIn("polkit.Result.NOT_HANDLED", network_support.POWER_RULE)
+
+    def test_policy_installed_in_shared_install_path(self):
+        from installer import network_support
+        from unittest.mock import call
+        import inspect
+        self.assertIn("install_file(POWER_POLKIT, POWER_RULE)",
+                      inspect.getsource(network_support.install))
+        self.assertEqual(network_support.POWER_POLKIT.name, "10-wb-poweroff.rules")

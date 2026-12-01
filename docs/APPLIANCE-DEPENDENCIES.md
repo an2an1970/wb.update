@@ -25,3 +25,18 @@ After reboot compare on wb21 and wb22:
     systemctl status wb-srv wb-ui --no-pager
 
 Physical update and fresh installation acceptance remain required.
+
+## Appliance shutdown
+
+The shared network/system setup installs a dedicated root-owned PolicyKit
+rule at /etc/polkit-1/rules.d/10-wb-poweroff.rules. It authorizes wbui to
+request normal logind poweroff, including with additional SSH/login sessions,
+without granting reboot, inhibitor bypass, or general sudo. Both fresh and
+update installations use this path. On an idle appliance, check the actual
+UI shutdown menu; a non-destructive preliminary check is:
+
+    sudo -u wbui busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanPowerOff
+
+Expected response is s "yes" in the absence of a blocking inhibitor. The
+backend's existing poweroff implementation is unchanged. Real poweroff
+and peripheral shutdown are hardware acceptance tests.

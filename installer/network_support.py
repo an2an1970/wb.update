@@ -14,6 +14,7 @@ HELPER = Path("/usr/lib/wb-srv/network-recover.py")
 CONFIG = Path("/etc/wb.srv/wb-srv.properties")
 UNITS = Path("/etc/systemd/system")
 POLKIT = Path("/etc/polkit-1/rules.d/10-wb-network.rules")
+POWER_POLKIT = Path("/etc/polkit-1/rules.d/10-wb-poweroff.rules")
 TEST_UUID = "00000000-0000-0000-0000-000000000000"
 
 TEMPLATE = """[Unit]
@@ -63,6 +64,20 @@ RULE = r"""polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 """
+
+# The appliance backend runs outside the active graphical login session.
+# Authorize only normal poweroff, including when multiple sessions exist.
+# Do not grant reboot, suspend, ignore-inhibit or general sudo privileges.
+POWER_RULE = """polkit.addRule(function(action, subject) {
+    if (subject.user === "wbui" &&
+        (action.id === "org.freedesktop.login1.power-off" ||
+         action.id === "org.freedesktop.login1.power-off-multiple-sessions")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+"""
+
 
 def check_dependencies():
     commands = ("nmcli", "systemctl", "hostnamectl", "python3", "pkaction", "pkcheck", "sudo")
@@ -164,6 +179,7 @@ def install(helper):
     install_file(UNITS / "wb-network-recovery-boot.service", BOOT)
     install_file(UNITS / "wb-srv.service.d/20-wb-network-recovery.conf", ORDER)
     install_file(POLKIT, RULE)
+    install_file(POWER_POLKIT, POWER_RULE)
     update_properties()
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "enable", "wb-network-recovery-boot.service"], check=True)
