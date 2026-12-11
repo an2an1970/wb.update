@@ -106,3 +106,15 @@ class BacklightPolicyTests(unittest.TestCase):
     def test_update_applies_backlight_policy(self):
         source = (Path(bootstrap.__file__).parent / "install.py").read_text()
         self.assertIn("    ensure_wb_groups()\n    ensure_backlight()", source)
+
+
+class FfmpegDependencyTests(unittest.TestCase):
+    def test_ffmpeg_is_installed_as_a_shared_appliance_dependency(self):
+        self.assertIn("ffmpeg", bootstrap.WB_PACKAGES)
+
+    def test_installer_verifies_libx264_encoder(self):
+        import inspect
+        source = inspect.getsource(bootstrap.ensure_packages)
+        self.assertIn('["/usr/bin/ffmpeg", "-hide_banner", "-encoders"]', source)
+        self.assertIn('"libx264" not in encoders.stdout', source)
+        self.assertIn("lacks the required libx264 encoder", source)

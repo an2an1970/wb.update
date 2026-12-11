@@ -49,3 +49,12 @@ verify access as wbui and install a persistent udev rule for that exact panel.
 No brightness value is written by the installer. On other panels the installer
 warns and does not grant blanket access; display-off requires separate hardware
 verification. The rule and actual wake behavior require physical acceptance.
+
+## Video export dependency
+
+Both fresh installation and package updates install the named APT package
+`ffmpeg`. Provisioning verifies that `/usr/bin/ffmpeg -hide_banner -encoders`
+actually lists `libx264`; merely having the ffmpeg executable is not enough.
+Installation stops before the WB service is stopped or ESP is flashed if the
+required encoder is unavailable. This enables H.264 MP4 encoding for video
+export. No global APT upgrade is performed.

@@ -91,7 +91,7 @@ WB_PACKAGES = (
     "openjdk-17-jre-headless", "chromium-browser", "lightdm", "labwc",
     "openbox", "x11-xserver-utils", "curl", "rfkill", "network-manager",
     "policykit-1", "python3-dbus", "sudo", "python3-serial", "python3-pip",
-    "device-tree-compiler", "rsync",
+    "device-tree-compiler", "rsync", "ffmpeg",
 )
 WB_GROUPS = ("audio", "video", "input", "render", "dialout", "gpio")
 
@@ -172,13 +172,19 @@ def ensure_packages():
         Path("/usr/local/bin/esptool").write_text('#!/bin/sh\nexec /usr/bin/esptool.py "$@"\n')
         Path("/usr/local/bin/esptool").chmod(0o755)
     for executable in ("java", "chromium-browser", "pinctrl", "esptool", "nmcli",
-                       "dtc", "rfkill", "curl", "rsync", "pkcheck", "pkaction"):
+                       "dtc", "rfkill", "curl", "rsync", "pkcheck", "pkaction", "ffmpeg"):
         if not shutil.which(executable):
             raise RuntimeError("Missing WB executable: " + executable)
     for path in ("/usr/lib/chromium/chromium", "/usr/share/wayland-sessions/labwc.desktop"):
         if not Path(path).is_file():
             raise RuntimeError("Missing kiosk dependency: " + path)
     command("/usr/bin/python3", "-c", "import dbus, serial")
+    # The video export path requires an encoder actually built into FFmpeg;
+    # installing the package alone is insufficient on custom repositories.
+    encoders = subprocess.run(["/usr/bin/ffmpeg", "-hide_banner", "-encoders"],
+                              capture_output=True, text=True, check=True)
+    if "libx264" not in encoders.stdout:
+        raise RuntimeError("FFmpeg is installed but lacks the required libx264 encoder")
     version = subprocess.check_output(["/usr/bin/java", "-version"], stderr=subprocess.STDOUT, text=True)
     if 'version "17.' not in version and 'version "17"' not in version:
         raise RuntimeError("WB requires Java 17 as /usr/bin/java")
