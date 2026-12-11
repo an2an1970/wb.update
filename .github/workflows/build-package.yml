@@ -1,11 +1,11 @@
 name: Build WB Package
 on:
   push:
-    branches: [main, gpt, 'gpt_*']
+    branches: [main]
     tags:
       - 'v*.*.*'
   pull_request:
-    branches: [main, gpt, 'gpt_*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   package:
+    if: ${{ github.event_name != 'pull_request' || (github.head_ref != 'gpt' && !startsWith(github.head_ref, 'gpt_')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
