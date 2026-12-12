@@ -1,13 +1,59 @@
 name: Build corrected WB package
 on:
-  workflow_dispatch:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
+  # A manual run from gpt/gpt_* is a validation run only; it never downloads
+  # a production package and never uploads a GitHub Actions artifact.
+  test:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Package tooling smoke test
+        run: |
+          set -euo pipefail
+          python3 packager/build.py --help >/dev/null
+          python3 packager/zip_main.py --help >/dev/null
+          python3 -m compileall -q packager scripts tests
+
+  production-guard:
+    runs-on: ubuntu-24.04
+    outputs:
+      allowed: ${{ steps.guard.outputs.allowed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Allow repack only for main or a tag on main history
+        id: guard
+        run: |
+          set -euo pipefail
+          ALLOWED=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/main" ]]; then
+            ALLOWED=true
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              ALLOWED=true
+            fi
+          fi
+          echo "allowed=$ALLOWED" >> "$GITHUB_OUTPUT"
+          if [[ "$ALLOWED" != "true" ]]; then
+            echo "::notice::Non-production ref: validation only; repack and artifact upload are disabled."
+          fi
+
   repack:
+    needs: production-guard
+    if: needs.production-guard.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,11 +61,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p incoming out
           gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.wbpkg' --dir incoming
           test "$(find incoming -maxdepth 1 -name '*.wbpkg' | wc -l)" -eq 1
       - name: Repackage with current installer and verify
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           import hashlib, json, pathlib, zipfile
           from packager.build import INSTALLER, verify
