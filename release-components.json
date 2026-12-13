@@ -1,17 +1,17 @@
 {
-  "version": "0.2.25",
+  "version": "0.2.26",
   "components": {
     "wb.srv": {
-      "tag": "4.0-175-g1a4f0e8-pi",
-      "sha": "1a4f0e8dfe3e6c3de0b29aed2b6a71012baeaad1"
+      "tag": "4.0-183-g489f7ee-pi",
+      "sha": "489f7ee37a8b4c1195d562f4adf98dcfda20fb29"
     },
     "wb.ui": {
-      "tag": "0.3-255",
-      "sha": "91024f0c1750324641adafe1e08192748c8de308"
+      "tag": "0.3-268",
+      "sha": "66cdcb8fb08d326252f915b43ac8fcd4df301b14"
     },
     "wb.arduino": {
-      "tag": "build-S3SIM_v1.9.161_3c7055d",
-      "sha": "3c7055d1e7bdfe9f44153d64b67526b780f5f61b"
+      "tag": "build-S3SIM_v1.9.167_fb60c3a",
+      "sha": "fb60c3a07c333e4494a84114b11a8ceb81b67c3f"
     }
   }
 }
