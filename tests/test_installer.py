@@ -3,6 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
+import installer.install as install_module
 from installer.install import safe_extract, prepare
 
 class InstallerTests(unittest.TestCase):
@@ -41,3 +43,32 @@ class InstallerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RebootTests(unittest.TestCase):
+    def test_request_reboot_flushes_output_syncs_and_uses_nonblocking_systemd_reboot(self):
+        class TrackingStream(io.StringIO):
+            def __init__(self):
+                super().__init__()
+                self.flush_count = 0
+
+            def flush(self):
+                self.flush_count += 1
+                super().flush()
+
+        stream = TrackingStream()
+        with patch.object(install_module.sys, "stdout", stream), \
+             patch.object(install_module.os, "sync") as sync, \
+             patch.object(install_module, "run") as run:
+            install_module.request_reboot()
+
+        self.assertGreaterEqual(stream.flush_count, 1)
+        sync.assert_called_once_with()
+        run.assert_called_once_with("systemctl", "reboot", "--no-block")
+
+    def test_cli_accepts_firstboot_deferred_reboot_flag(self):
+        with patch.object(install_module.sys, "argv",
+                          ["install.py", "package.wbpkg", "--allow-unsigned", "--defer-reboot"]), \
+             patch.object(install_module, "install") as install:
+            install_module.main()
+        self.assertTrue(install.call_args.args[0].defer_reboot)

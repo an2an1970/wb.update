@@ -31,6 +31,13 @@ EXPECTED = {"backend/wb.srv.jar", "ui/dist.zip", "firmware/v4/app.bin",
 def run(*args):
     subprocess.run(args, check=True)
 
+
+def request_reboot():
+    """Flush installer output and filesystem writes before requesting an immediate reboot."""
+    sys.stdout.flush()
+    os.sync()
+    run("systemctl", "reboot", "--no-block")
+
 def safe_extract(z, dest):
     names = set()
     for info in z.infolist():
@@ -141,6 +148,8 @@ def install(args):
     root = Path(args.root)
     fresh = not (root / "wb.srv.jar").is_file()
     first_bootstrap = fresh and not root.exists()
+    if getattr(args, "defer_reboot", False) and not first_bootstrap:
+        raise ValueError("--defer-reboot is only valid during first-install bootstrap")
     if first_bootstrap and args.dry_run:
         bootstrap_preflight()
         manifest = verify(args.package)
@@ -165,8 +174,11 @@ def install(args):
         resume_unit.write_text("[Unit]\nDescription=Complete WB first installation after UART reboot\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 /var/lib/wb-bootstrap/package.wbpkg install --allow-unsigned\nTimeoutStartSec=infinity\n\n[Install]\nWantedBy=multi-user.target\n")
         run("systemctl", "daemon-reload")
         run("systemctl", "enable", "wb-bootstrap-resume.service")
-        run("shutdown", "-r", "+1", "WB first-install bootstrap completed")
-        print("WB bootstrap provisioned; reboot scheduled; package installation resumes automatically.")
+        if getattr(args, "defer_reboot", False):
+            print("WB bootstrap provisioned; firstboot will reboot after UART configuration.", flush=True)
+        else:
+            print("WB bootstrap provisioned; rebooting now; package installation resumes automatically.", flush=True)
+            request_reboot()
         return
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Invalid deployment root")
@@ -326,7 +338,7 @@ def install(args):
                 screen_ok = False
                 screen_error = str(exc)
                 print("WARNING: WB screen verification failed: " + screen_error, file=sys.stderr)
-            # Apply keyboard lockdown after server/UI recovery, before the scheduled reboot.
+            # Apply keyboard lockdown after server/UI recovery, before requesting the immediate reboot.
             # Failure is reported and does not roll back already-flashed firmware.
             kiosk_status = "configured"
             try:
@@ -334,19 +346,21 @@ def install(args):
             except Exception as exc:
                 kiosk_status = "failed: " + str(exc)
                 print("WARNING: kiosk keyboard lockdown: " + str(exc), file=sys.stderr)
-            print(json.dumps({"installed": manifest["version"], "backup": str(backup),
-                              "firmware": "flashed", "script_changed": script_changed,
-                              "qr_uart": "configured", "kiosk_lockdown": kiosk_status, "screen": ("verified" if screen_ok == "frame" else
-                                         "ready (JPEG stream unverified)" if screen_ok == "ready" else
-                                         "failed: " + screen_error if screen_error else "deferred until idle"), "reboot": "scheduled in 1 minute"}, indent=2))
             # A completed first install must not run again after the final reboot.
             if fresh and Path("/etc/systemd/system/wb-bootstrap-resume.service").exists():
                 run("systemctl", "disable", "wb-bootstrap-resume.service")
                 Path("/etc/systemd/system/wb-bootstrap-resume.service").unlink()
                 Path("/var/lib/wb-bootstrap/package.wbpkg").unlink(missing_ok=True)
                 run("systemctl", "daemon-reload")
-            # Delay reboot so SSH/bootstrap can receive the success response.
-            run("shutdown", "-r", "+1", "WB update completed")
+            result = {"installed": manifest["version"], "backup": str(backup),
+                      "firmware": "flashed", "script_changed": script_changed,
+                      "qr_uart": "configured", "kiosk_lockdown": kiosk_status,
+                      "screen": ("verified" if screen_ok == "frame" else
+                                 "ready (JPEG stream unverified)" if screen_ok == "ready" else
+                                 "failed: " + screen_error if screen_error else "deferred until idle"),
+                      "reboot": "requested immediately"}
+            print(json.dumps(result, indent=2), flush=True)
+            request_reboot()
         except BaseException:
             try: run("systemctl", "stop", "wb-srv.service")
             except Exception: pass
@@ -378,6 +392,7 @@ def main():
     p.add_argument("--root", default=str(ROOT))
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--screen-idle-confirmed", action="store_true", help="Allow kiosk restart to enable CDP only when instrument is idle")
+    p.add_argument("--defer-reboot", action="store_true", help="Firstboot only: let the bootstrap script reboot after UART setup")
     p.add_argument("--allow-unsigned", action="store_true", help="TEST ONLY")
     install(p.parse_args())
 

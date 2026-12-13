@@ -16,7 +16,17 @@ KEYS="$BOOT/wb-install/authorized_keys"
 if [[ -s "$KEYS" ]]; then
   id wb >/dev/null 2>&1 || { echo "wb user missing"; exit 1; }
   install -d -m 0700 -o wb -g wb /home/wb/.ssh
-  install -m 0600 -o wb -g wb "$KEYS" /home/wb/.ssh/authorized_keys
+  AUTH_KEYS=/home/wb/.ssh/authorized_keys
+  [[ ! -L "$AUTH_KEYS" ]] || { echo "ERROR: refusing SSH authorized_keys symlink"; exit 1; }
+  touch "$AUTH_KEYS"
+  chown wb:wb "$AUTH_KEYS"
+  chmod 0600 "$AUTH_KEYS"
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    grep -qxF -- "$key" "$AUTH_KEYS" || printf '%s\n' "$key" >> "$AUTH_KEYS"
+  done < "$KEYS"
+  chown wb:wb "$AUTH_KEYS"
+  chmod 0600 "$AUTH_KEYS"
   systemctl enable --now ssh.service
   echo "WB SSH authorized_keys installed"
 else
@@ -25,12 +35,7 @@ else
 fi
 [[ -f "$PKG" && -f "$UART" ]] || { echo "Missing WB package or UART setup"; exit 1; }
 # Configure appliance locale and keyboard without interactive Raspberry Pi wizard.
-hostnamectl set-hostname wb22
-if grep -Eq '^127[.]0[.]1[.]1[[:space:]]' /etc/hosts; then
-  sed -i -E 's/^127[.]0[.]1[.]1[[:space:]].*/127.0.1.1 wb22/' /etc/hosts
-else
-  printf '\n127.0.1.1 wb22\n' >> /etc/hosts
-fi
+# Keep the hostname and host mappings selected by the OS/operator unchanged.
 # Missing timezone data must not abort WB installation.
 if [[ ! -e /usr/share/zoneinfo/Asia/Jerusalem ]]; then
   DEBIAN_FRONTEND=noninteractive apt-get update
@@ -48,10 +53,9 @@ else
   echo "INFO: en_US.UTF-8 not installed; keeping current locale"
 fi
 python3 "$PKG" verify
-python3 "$PKG" install --allow-unsigned
-# The package stages its resume service and schedules a reboot.
-# Cancel that delayed reboot while configuring the boot overlay.
-shutdown -c || true
+python3 "$PKG" install --allow-unsigned --defer-reboot
+# The installer leaves reboot control to this script so UART and cmdline
+# cleanup complete before the immediate restart.
 bash "$UART"
 python3 - "$CMD" <<'PY'
 from pathlib import Path
@@ -66,4 +70,5 @@ s=re.sub(r"(?:^|\s)systemd\.unit=kernel-command-line\.target(?=\s|$)", "", s)
 p.write_text(s.strip()+"\n")
 PY
 echo "WB firstboot complete: $(date -Is)"
-shutdown -r +1 "WB bootstrap continuation"
+sync
+systemctl reboot --no-block

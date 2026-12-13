@@ -21,7 +21,7 @@ def main():
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         print("\nCommands: verify, install")
-        print("Install options: --dry-run, --allow-unsigned, --screen-idle-confirmed")
+        print("Install options: --dry-run, --allow-unsigned, --screen-idle-confirmed, --defer-reboot (firstboot only)")
         return 0 if args else 2
     command = args.pop(0)
     if command not in ("verify", "install"):
