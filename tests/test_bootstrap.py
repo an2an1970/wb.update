@@ -76,13 +76,15 @@ class SharedDependencyTests(unittest.TestCase):
 
 
 class PoweroffPolicyTests(unittest.TestCase):
-    def test_policy_is_limited_to_appliance_poweroff(self):
+    def test_policy_is_limited_to_appliance_poweroff_and_reboot(self):
         import re
         from installer import network_support
         self.assertIn('subject.user === "wbui"', network_support.POWER_RULE)
         self.assertEqual(set(re.findall(r'"(org\.[^"]+)"', network_support.POWER_RULE)), {
             "org.freedesktop.login1.power-off",
             "org.freedesktop.login1.power-off-multiple-sessions",
+            "org.freedesktop.login1.reboot",
+            "org.freedesktop.login1.reboot-multiple-sessions",
         })
         self.assertIn("polkit.Result.NOT_HANDLED", network_support.POWER_RULE)
 
