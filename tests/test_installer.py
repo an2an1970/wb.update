@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 import installer.install as install_module
-from installer.install import safe_extract, prepare
+from installer.install import safe_extract, prepare, stage_script
 
 class InstallerTests(unittest.TestCase):
     def test_safe_extract(self):
@@ -32,6 +32,39 @@ class InstallerTests(unittest.TestCase):
             with zipfile.ZipFile(b) as z:
                 safe_extract(z, Path(td))
             self.assertEqual((Path(td) / "index.html").read_text(), "ok")
+
+    def test_device_script_preserved_and_explicit_replacement_staged(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stage = root / "stage"
+            stage.mkdir()
+            jar = stage / "wb.srv.jar"
+            live = root / "script.js"
+            content = b"// WB DSL API: 1\nlet clean = () => {};\n"
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("BOOT-INF/classes/script.js", content)
+            live.write_bytes(b"custom device scenario")
+            with patch.object(install_module.os, "chown", create=True):
+                self.assertFalse(stage_script(jar, stage, live))
+                self.assertFalse((stage / "script.js").exists())
+                self.assertEqual(live.read_bytes(), b"custom device scenario")
+                self.assertTrue(stage_script(jar, stage, live, replace=True))
+                self.assertEqual((stage / "script.js").read_bytes(), content)
+                self.assertEqual(live.read_bytes(), b"custom device scenario")
+                (stage / "script.js").unlink()
+                live.write_bytes(content)
+                self.assertFalse(stage_script(jar, stage, live, replace=True))
+                self.assertFalse((stage / "script.js").exists())
+                live.unlink()
+                self.assertTrue(stage_script(jar, stage, live))
+                self.assertEqual((stage / "script.js").read_bytes(), content)
+
+    def test_cli_accepts_explicit_script_replacement(self):
+        with patch.object(install_module.sys, "argv",
+                          ["install.py", "package.wbpkg", "--replace-script"]), \
+             patch.object(install_module, "install") as install:
+            install_module.main()
+        self.assertTrue(install.call_args.args[0].replace_script)
 
     def test_prepare_rejects_invalid_package(self):
         with tempfile.TemporaryDirectory() as td:

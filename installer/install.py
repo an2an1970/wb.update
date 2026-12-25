@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Install WB backend, UI, and flash ESP32-S3 on WB v4 hardware."""
 import argparse
-import hashlib
 import io
 import json
 import os
@@ -73,8 +72,8 @@ def prepare(pkg, dest):
         raise ValueError("UI ZIP must contain index.html at root")
     return manifest
 
-def stage_script(jar_path, stage, live_script):
-    """Extract the shipped script; only replace it when bytes differ."""
+def stage_script(jar_path, stage, live_script, replace=False):
+    """Install a missing script, or stage explicit replacement of an existing one."""
     if live_script.is_symlink() or (live_script.exists() and not live_script.is_file()):
         raise ValueError("Unsafe existing script.js: " + str(live_script))
     with zipfile.ZipFile(jar_path) as archive:
@@ -84,8 +83,12 @@ def stage_script(jar_path, stage, live_script):
         content = archive.read(script_name)
     if not content.strip():
         raise ValueError("Bundled script.js is empty")
-    if live_script.exists() and hashlib.sha256(live_script.read_bytes()).digest() == hashlib.sha256(content).digest():
-        return False
+    if live_script.exists():
+        if live_script.read_bytes() == content:
+            return False
+        if not replace:
+            print("Preserving device script.js; use --replace-script to select the bundled scenario.", flush=True)
+            return False
     staged = stage / "script.js"
     staged.write_bytes(content)
     if live_script.exists():
@@ -247,9 +250,10 @@ def install(args):
         else:
             account = __import__("pwd").getpwnam("wbui")
             os.chown(stage / "wb.srv.jar", account.pw_uid, account.pw_gid)
-        # Device-provided script.js is authoritative on a first installation.
-        # Release updates retain the existing script handling policy.
-        script_changed = False if fresh and script.is_file() else stage_script(stage / "wb.srv.jar", stage, script)
+        # Device-specific scripts are preserved on first install and ordinary updates.
+        # An explicit replacement is staged and participates in the existing backup/rollback.
+        script_changed = stage_script(stage / "wb.srv.jar", stage, script,
+                                      replace=getattr(args, "replace_script", False) and not fresh)
         if fresh:
             with zipfile.ZipFile(stage / "wb.srv.jar") as archive:
                 libs = [n for n in archive.namelist() if n.startswith("BOOT-INF/lib/") and n.endswith(".jar")]
@@ -393,6 +397,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--screen-idle-confirmed", action="store_true", help="Allow kiosk restart to enable CDP only when instrument is idle")
     p.add_argument("--defer-reboot", action="store_true", help="Firstboot only: let the bootstrap script reboot after UART setup")
+    p.add_argument("--replace-script", action="store_true",
+                   help="Explicitly replace an existing device script with the bundled scenario on update (backed up)")
     p.add_argument("--allow-unsigned", action="store_true", help="TEST ONLY")
     install(p.parse_args())
 
