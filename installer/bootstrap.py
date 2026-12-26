@@ -256,19 +256,8 @@ def provision():
     profiles = {p.strip() for p in settings.get("spring.profiles.active", "").split(",")}
     if not required_profiles.issubset(profiles) or profiles.intersection({"cmd", "esp32sim"}):
         raise RuntimeError("Invalid WB appliance Spring profiles: expected console,hybrid,uart,pi,rpc,bluetooth,pi4j-hw-control")
-    # Fixed appliance hostname for this deployment.
-    command("hostnamectl", "set-hostname", "wb22")
-    hosts = Path("/etc/hosts")
-    hosts_text = hosts.read_text()
+    # Preserve the hostname and host mappings supplied by the OS/operator.
     import re
-    hosts_lines = hosts_text.splitlines(keepends=True)
-    for i, line in enumerate(hosts_lines):
-        if re.match(r"^127\.0\.1\.1\s", line):
-            hosts_lines[i] = "127.0.1.1\twb22\n"
-            break
-    else:
-        hosts_lines.append("127.0.1.1\twb22\n")
-    hosts.write_text("".join(hosts_lines))
     # The main LightDM configuration may override the kiosk drop-in.
     main_lightdm = Path("/etc/lightdm/lightdm.conf")
     if main_lightdm.is_file():

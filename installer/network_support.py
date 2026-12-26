@@ -66,12 +66,14 @@ RULE = r"""polkit.addRule(function(action, subject) {
 """
 
 # The appliance backend runs outside the active graphical login session.
-# Authorize only normal poweroff, including when multiple sessions exist.
-# Do not grant reboot, suspend, ignore-inhibit or general sudo privileges.
+# Authorize normal poweroff and reboot, including when multiple sessions exist.
+# Do not grant suspend, ignore-inhibit or general sudo privileges.
 POWER_RULE = """polkit.addRule(function(action, subject) {
     if (subject.user === "wbui" &&
         (action.id === "org.freedesktop.login1.power-off" ||
-         action.id === "org.freedesktop.login1.power-off-multiple-sessions")) {
+         action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+         action.id === "org.freedesktop.login1.reboot" ||
+         action.id === "org.freedesktop.login1.reboot-multiple-sessions")) {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

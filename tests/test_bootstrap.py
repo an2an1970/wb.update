@@ -76,13 +76,15 @@ class SharedDependencyTests(unittest.TestCase):
 
 
 class PoweroffPolicyTests(unittest.TestCase):
-    def test_policy_is_limited_to_appliance_poweroff(self):
+    def test_policy_is_limited_to_appliance_poweroff_and_reboot(self):
         import re
         from installer import network_support
         self.assertIn('subject.user === "wbui"', network_support.POWER_RULE)
         self.assertEqual(set(re.findall(r'"(org\.[^"]+)"', network_support.POWER_RULE)), {
             "org.freedesktop.login1.power-off",
             "org.freedesktop.login1.power-off-multiple-sessions",
+            "org.freedesktop.login1.reboot",
+            "org.freedesktop.login1.reboot-multiple-sessions",
         })
         self.assertIn("polkit.Result.NOT_HANDLED", network_support.POWER_RULE)
 
@@ -118,3 +120,48 @@ class FfmpegDependencyTests(unittest.TestCase):
         self.assertIn('["/usr/bin/ffmpeg", "-hide_banner", "-encoders"]', source)
         self.assertIn('"libx264" not in encoders.stdout', source)
         self.assertIn("lacks the required libx264 encoder", source)
+
+
+class CleanInstallPreservationTests(unittest.TestCase):
+    def test_first_install_does_not_force_hostname_or_rewrite_hosts(self):
+        from inspect import getsource
+        source = getsource(bootstrap.provision)
+        self.assertNotIn("hostnamectl", source)
+        self.assertNotIn("hosts = Path", source)
+
+        firstboot = (Path(__file__).resolve().parents[1] / "bootstrap" / "wb-firstboot.sh").read_text()
+        self.assertNotIn("hostnamectl set-hostname", firstboot)
+        self.assertNotIn("127.0.1.1", firstboot)
+
+    def test_firstboot_defers_installer_reboot_until_uart_and_cmdline_cleanup_finish(self):
+        firstboot = (Path(__file__).resolve().parents[1] / "bootstrap" / "wb-firstboot.sh").read_text()
+        install_at = firstboot.index("install --allow-unsigned --defer-reboot")
+        uart_at = firstboot.index('bash "$UART"')
+        cleanup_at = firstboot.index("p.write_text(s.strip()+")
+        reboot_at = firstboot.index("systemctl reboot --no-block")
+        self.assertLess(install_at, uart_at)
+        self.assertLess(uart_at, cleanup_at)
+        self.assertLess(cleanup_at, reboot_at)
+        self.assertNotIn("shutdown -r +1", firstboot)
+        self.assertNotIn("shutdown -c", firstboot)
+
+    def test_firstboot_appends_ssh_keys_without_replacing_existing_keys(self):
+        firstboot = (Path(__file__).resolve().parents[1] / "bootstrap" / "wb-firstboot.sh").read_text()
+        self.assertIn('grep -qxF -- "$key" "$AUTH_KEYS"', firstboot)
+        self.assertNotIn('install -m 0600 -o wb -g wb "$KEYS" /home/wb/.ssh/authorized_keys', firstboot)
+
+    def test_sd_preparation_uses_local_device_specific_files(self):
+        prepare = (Path(__file__).resolve().parents[1] / "bootstrap" / "prepare-wb-sd.sh").read_text()
+        self.assertIn('DEVICE_FILES_DIR="${WB_DEVICE_FILES_DIR:-$SCRIPT_DIR}"', prepare)
+        for remote in ("bootstrap/reference/settings.json", "bootstrap/reference/script.js",
+                       "bootstrap/reference/application-local.properties"):
+            self.assertNotIn(remote, prepare)
+        self.assertIn('copy_checked "$DEVICE_FILES_DIR/$f"', prepare)
+        self.assertIn('copy_checked "$DEVICE_FILES_DIR/application-local.properties"', prepare)
+
+    def test_saved_network_and_vpn_configuration_is_not_rewritten(self):
+        from installer import network_support
+        source = Path(network_support.__file__).read_text()
+        self.assertIn("never changes saved connections or hostname", source)
+        self.assertNotIn("/etc/NetworkManager/system-connections", source)
+        self.assertNotIn("/etc/wireguard", source)

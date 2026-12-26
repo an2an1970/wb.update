@@ -33,4 +33,6 @@ sudo python3 wb-0.2.12.wbpkg install --dry-run
 sudo python3 wb-0.2.12.wbpkg install --allow-unsigned
 ```
 
+Existing `/opt/wb.srv/script.js` is preserved by default, including legacy self-contained scenarios. The bundled scenario is installed only if the device file is absent. To explicitly replace it on an update, add `--replace-script`; the previous file is included in the normal backup/rollback. First-install device-provided scenarios are always preserved.
+
 The installer requires an existing /opt/wb.srv deployment, flashes the ESP32-S3, and schedules a reboot. Unsigned packages are for trusted test deployments only.
